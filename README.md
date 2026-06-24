@@ -54,6 +54,26 @@ Keep these files in sync:
 
 Generated folders such as `node_modules/`, `dist/`, and `.pnpm-store/` are intentionally ignored.
 
+## GitHub Sync
+
+Create an empty repository on GitHub first. Do not initialize it with a README, `.gitignore`, or license, because this project already has those files locally.
+
+After GitHub shows the repository URL, connect and push this project:
+
+```bash
+git remote add origin https://github.com/YOUR_NAME/YOUR_REPO.git
+git push -u origin main
+```
+
+On a Windows computer, clone the repository and start development:
+
+```bash
+git clone https://github.com/YOUR_NAME/YOUR_REPO.git
+cd YOUR_REPO
+pnpm install
+pnpm dev
+```
+
 ## Build
 
 ```bash

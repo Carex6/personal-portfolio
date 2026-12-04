@@ -79,27 +79,33 @@ const strengths = [
   },
 ];
 
-function useProceduralVideo(videoRef) {
+function useHeroCanvas(canvasRef) {
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !HTMLCanvasElement.prototype.captureStream) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-    const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    if (!ctx) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     let width = 0;
     let height = 0;
     let frame = 0;
     let rafId = 0;
+    let isVisible = true;
 
     const resize = () => {
-      width = Math.floor(window.innerWidth * pixelRatio);
-      height = Math.floor(window.innerHeight * pixelRatio);
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(1, Math.floor((rect.width || window.innerWidth) * pixelRatio));
+      height = Math.max(1, Math.floor((rect.height || window.innerHeight) * pixelRatio));
       canvas.width = width;
       canvas.height = height;
+      if (reducedMotion) renderFrame();
     };
 
-    const draw = () => {
+    const renderFrame = () => {
       frame += 1;
       const time = frame * 0.012;
       const gradient = ctx.createRadialGradient(
@@ -108,7 +114,7 @@ function useProceduralVideo(videoRef) {
         width * 0.03,
         width * 0.52,
         height * 0.48,
-        width * 0.9,
+        Math.max(width, height) * 0.9,
       );
 
       gradient.addColorStop(0, '#173d88');
@@ -139,9 +145,10 @@ function useProceduralVideo(videoRef) {
       }
       ctx.restore();
 
+      const scale = Math.min(width / (1440 * pixelRatio), 1);
       for (let i = 0; i < 38; i += 1) {
         const angle = i * 1.77 + time * (0.38 + (i % 5) * 0.02);
-        const radius = (160 + (i % 9) * 42) * pixelRatio;
+        const radius = (160 + (i % 9) * 42) * pixelRatio * Math.max(scale, 0.55);
         const x = width * 0.72 + Math.cos(angle) * radius;
         const y = height * 0.42 + Math.sin(angle * 0.74) * radius * 0.46;
         const dot = (1.2 + (i % 4) * 0.7) * pixelRatio;
@@ -159,8 +166,8 @@ function useProceduralVideo(videoRef) {
         ctx.ellipse(
           width * 0.72,
           height * 0.42,
-          (260 + i * 95 + Math.sin(time + i) * 10) * pixelRatio,
-          (82 + i * 28) * pixelRatio,
+          (260 + i * 95 + Math.sin(time + i) * 10) * pixelRatio * Math.max(scale, 0.5),
+          (82 + i * 28) * pixelRatio * Math.max(scale, 0.5),
           -0.22 + i * 0.06,
           0,
           Math.PI * 2,
@@ -168,55 +175,170 @@ function useProceduralVideo(videoRef) {
         ctx.stroke();
       }
       ctx.restore();
+    };
 
-      rafId = requestAnimationFrame(draw);
+    const tick = () => {
+      if (!isVisible) return;
+      renderFrame();
+      rafId = requestAnimationFrame(tick);
     };
 
     resize();
     window.addEventListener('resize', resize);
-    const stream = canvas.captureStream(30);
-    video.srcObject = stream;
-    video.play().catch(() => {});
-    draw();
+
+    let observer;
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const visible = entries[0]?.isIntersecting ?? true;
+          if (visible && !isVisible && !reducedMotion) {
+            isVisible = true;
+            tick();
+          } else if (!visible) {
+            isVisible = false;
+            cancelAnimationFrame(rafId);
+          }
+        },
+        { threshold: 0.02 },
+      );
+      observer.observe(canvas);
+    }
+
+    if (reducedMotion) {
+      renderFrame();
+    } else {
+      tick();
+    }
 
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
-      stream.getTracks().forEach((track) => track.stop());
+      observer?.disconnect();
     };
-  }, [videoRef]);
+  }, [canvasRef]);
+}
+
+function DownloadIcon() {
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      className="downloadIcon"
+    >
+      <path
+        d="M8 2.25V10.25M8 10.25L4.75 7M8 10.25L11.25 7M2.75 12.75H13.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 function Header() {
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setIsScrolled(window.scrollY > 24);
+    };
+    const onResize = () => {
+      if (window.innerWidth > 860) setMenuOpen(false);
+    };
+
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
   return (
-    <header className="siteHeader">
-      <a className="brand" href="#hero" aria-label="返回首页">
-        <span className="brandMark" />
-        <span>Portfolio</span>
-      </a>
-      <nav className="navLinks" aria-label="主导航">
-        {navItems.map((item) => (
-          <a key={item.href} href={item.href}>
-            {item.label}
+    <header className={`siteHeader ${isScrolled ? 'isScrolled' : ''} ${menuOpen ? 'isMenuOpen' : ''}`}>
+      <div className="siteHeaderBar">
+        <a className="brand" href="#hero" aria-label="返回首页" onClick={() => setMenuOpen(false)}>
+          <span className="brandMark" />
+          <span>Portfolio</span>
+        </a>
+
+        <nav className="navLinks" aria-label="主导航">
+          {navItems.map((item) => (
+            <a key={item.href} href={item.href}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="headerActions">
+          <a
+            className="resumeButton"
+            href="/resume.pdf"
+            download="UI-UX-Designer-Resume.pdf"
+            aria-label="下载 PDF 简历"
+          >
+            <DownloadIcon />
+            <span>下载 PDF</span>
           </a>
-        ))}
-      </nav>
-      <a className="contactButton" href="mailto:hello@example.com">
-        Contact
-      </a>
+          <a className="contactButton" href="mailto:hello@example.com">
+            Contact
+          </a>
+          <button
+            type="button"
+            className="menuToggle"
+            aria-label={menuOpen ? '关闭导航菜单' : '打开导航菜单'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            <span />
+            <span />
+          </button>
+        </div>
+      </div>
+
+      {menuOpen && (
+        <div className="mobileNavPanel" role="dialog" aria-label="移动端导航菜单">
+          <nav className="mobileNavLinks" aria-label="移动端主导航">
+            {navItems.map((item) => (
+              <a key={item.href} href={item.href} onClick={() => setMenuOpen(false)}>
+                {item.label}
+              </a>
+            ))}
+          </nav>
+          <div className="mobileNavActions">
+            <a
+              className="resumeButton"
+              href="/resume.pdf"
+              download="UI-UX-Designer-Resume.pdf"
+              onClick={() => setMenuOpen(false)}
+            >
+              <DownloadIcon />
+              <span>下载 PDF 简历</span>
+            </a>
+            <a className="contactButton" href="mailto:hello@example.com" onClick={() => setMenuOpen(false)}>
+              Contact
+            </a>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
 
 function Hero() {
-  const videoRef = useRef(null);
-  useProceduralVideo(videoRef);
+  const canvasRef = useRef(null);
+  useHeroCanvas(canvasRef);
 
   return (
     <section id="hero" className="hero sectionFull">
-      <video ref={videoRef} className="heroVideo" muted playsInline autoPlay loop aria-hidden="true" />
+      <canvas ref={canvasRef} className="heroVideo" aria-hidden="true" />
       <div className="heroOverlay" />
-      <Header />
       <div className="heroInner shell">
         <p className="eyebrow">UI/UX Designer · Digital Product Experience</p>
         <h1>
@@ -329,10 +451,27 @@ function ProjectVisual({ className }) {
 
 function Projects() {
   const [activeProject, setActiveProject] = useState(0);
+  const [isCompact, setIsCompact] = useState(false);
+  const [slideWidth, setSlideWidth] = useState(920);
   const sectionRef = useRef(null);
+  const viewportRef = useRef(null);
+  const touchStartXRef = useRef(null);
 
   useEffect(() => {
+    const updateLayout = () => {
+      const compact = window.innerWidth <= 900 || window.innerHeight <= 620;
+      setIsCompact(compact);
+
+      const viewportWidth = viewportRef.current?.clientWidth || window.innerWidth;
+      if (compact) {
+        setSlideWidth(Math.max(260, Math.floor(viewportWidth - 28)));
+      } else {
+        setSlideWidth(Math.min(920, Math.max(560, Math.floor(viewportWidth - 120))));
+      }
+    };
+
     const updateActiveProject = () => {
+      if (window.innerWidth <= 900 || window.innerHeight <= 620) return;
       const section = sectionRef.current;
       if (!section) return;
 
@@ -347,21 +486,30 @@ function Projects() {
       setActiveProject(nextProject);
     };
 
+    updateLayout();
     updateActiveProject();
+
     window.addEventListener('scroll', updateActiveProject, { passive: true });
+    window.addEventListener('resize', updateLayout);
     window.addEventListener('resize', updateActiveProject);
 
     return () => {
       window.removeEventListener('scroll', updateActiveProject);
+      window.removeEventListener('resize', updateLayout);
       window.removeEventListener('resize', updateActiveProject);
     };
   }, []);
 
   const scrollToProject = (index) => {
+    const targetIndex = (index + projects.length) % projects.length;
+    if (isCompact) {
+      setActiveProject(targetIndex);
+      return;
+    }
+
     const section = sectionRef.current;
     if (!section) return;
 
-    const targetIndex = (index + projects.length) % projects.length;
     const sectionTop = section.getBoundingClientRect().top + window.scrollY;
     const scrollable = Math.max(section.offsetHeight - window.innerHeight, 1);
     const progress = projects.length === 1 ? 0 : targetIndex / (projects.length - 1);
@@ -372,94 +520,114 @@ function Projects() {
     });
   };
 
+  const handleTouchStart = (event) => {
+    touchStartXRef.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (event) => {
+    if (touchStartXRef.current === null) return;
+    const endX = event.changedTouches[0]?.clientX ?? touchStartXRef.current;
+    const delta = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(delta) > 42) {
+      scrollToProject(activeProject + (delta < 0 ? 1 : -1));
+    }
+  };
+
   return (
     <section
       id="projects"
-      className="projects"
+      className={`projects ${isCompact ? 'isCompact' : ''}`}
       ref={sectionRef}
-      style={{ minHeight: `${projects.length * 100}vh` }}
+      style={{ minHeight: isCompact ? 'auto' : `${projects.length * 100}vh` }}
     >
       <div className="projectSticky">
         <div className="shell">
-        <div className="sectionHeader">
-          <p className="sectionKicker">Selected Work</p>
-          <h2>精选项目</h2>
-          <p>
-            先用大卡片建立作品集节奏。真实项目资料到位后，可以补充背景、问题、过程、
-            结果数据和完整详情页。
-          </p>
-        </div>
-
-        <div className="projectSlider">
-          <div className="projectSliderTop">
-            <div>
-              <span>{projects[activeProject].index}</span>
-              <strong>{projects[activeProject].title}</strong>
-            </div>
-            <div className="projectControls" aria-label="项目滑动控制">
-              <button type="button" onClick={() => scrollToProject(activeProject - 1)} aria-label="上一个项目">
-                Prev
-              </button>
-              <button type="button" onClick={() => scrollToProject(activeProject + 1)} aria-label="下一个项目">
-                Next
-              </button>
-            </div>
+          <div className="sectionHeader">
+            <p className="sectionKicker">Selected Work</p>
+            <h2>精选项目</h2>
+            <p>
+              先用大卡片建立作品集节奏。真实项目资料到位后，可以补充背景、问题、过程、
+              结果数据和完整详情页。
+            </p>
           </div>
 
-          <div className="projectViewport" aria-live="polite">
+          <div className="projectSlider" style={{ '--slide-width': `${slideWidth}px` }}>
+            <div className="projectSliderTop">
+              <div>
+                <span>{projects[activeProject].index}</span>
+                <strong>{projects[activeProject].title}</strong>
+              </div>
+              <div className="projectControls" aria-label="项目滑动控制">
+                <button type="button" onClick={() => scrollToProject(activeProject - 1)} aria-label="上一个项目">
+                  Prev
+                </button>
+                <button type="button" onClick={() => scrollToProject(activeProject + 1)} aria-label="下一个项目">
+                  Next
+                </button>
+              </div>
+            </div>
+
             <div
-              className="projectTrack"
-              style={{ transform: `translateX(-${activeProject * 920 + 460}px)` }}
+              className="projectViewport"
+              ref={viewportRef}
+              aria-live="polite"
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
             >
-              {projects.map((project, index) => {
-                const offset = index - activeProject;
-                const isActive = index === activeProject;
+              <div
+                className="projectTrack"
+                style={{ transform: `translateX(-${activeProject * slideWidth + slideWidth / 2}px)` }}
+              >
+                {projects.map((project, index) => {
+                  const offset = index - activeProject;
+                  const isActive = index === activeProject;
 
-                return (
-                  <a
-                    className={`projectSlide ${isActive ? 'isActive' : ''}`}
-                    href={project.href}
-                    key={project.id}
-                    onClick={(event) => {
-                      if (!isActive) {
-                        event.preventDefault();
-                        scrollToProject(index);
-                      }
-                    }}
-                    style={{
-                      '--offset': offset,
-                      '--abs-offset': Math.abs(offset),
-                    }}
-                    aria-label={`${project.title} 项目详情`}
-                  >
-                    <ProjectVisual className={project.imageClass} />
-                    <div className="projectText">
-                      <span>{project.index}</span>
-                      <p>{project.type}</p>
-                      <h3>{project.title}</h3>
-                      <small>{project.summary}</small>
-                    </div>
-                  </a>
-                );
-              })}
+                  return (
+                    <a
+                      className={`projectSlide ${isActive ? 'isActive' : ''}`}
+                      href={project.href}
+                      key={project.id}
+                      onClick={(event) => {
+                        if (!isActive) {
+                          event.preventDefault();
+                          scrollToProject(index);
+                        }
+                      }}
+                      style={{
+                        '--offset': offset,
+                        '--abs-offset': Math.abs(offset),
+                      }}
+                      aria-label={`${project.title} 项目详情`}
+                    >
+                      <ProjectVisual className={project.imageClass} />
+                      <div className="projectText">
+                        <span>{project.index}</span>
+                        <p>{project.type}</p>
+                        <h3>{project.title}</h3>
+                        <small>{project.summary}</small>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="projectDots" aria-label="项目切换">
+              {projects.map((project, index) => (
+                <button
+                  type="button"
+                  className={index === activeProject ? 'isActive' : ''}
+                  key={project.id}
+                  onClick={() => scrollToProject(index)}
+                  aria-label={`查看 ${project.title}`}
+                >
+                  <span>{project.index}</span>
+                </button>
+              ))}
             </div>
           </div>
-
-          <div className="projectDots" aria-label="项目切换">
-            {projects.map((project, index) => (
-              <button
-                type="button"
-                className={index === activeProject ? 'isActive' : ''}
-                key={project.id}
-                onClick={() => scrollToProject(index)}
-                aria-label={`查看 ${project.title}`}
-              >
-                <span>{project.index}</span>
-              </button>
-            ))}
-          </div>
         </div>
-      </div>
       </div>
     </section>
   );
@@ -533,6 +701,7 @@ function Contact() {
 function App() {
   return (
     <>
+      <Header />
       <Hero />
       <main>
         <About />

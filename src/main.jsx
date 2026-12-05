@@ -451,68 +451,97 @@ function ProjectVisual({ className }) {
 
 function Projects() {
   const [activeProject, setActiveProject] = useState(0);
-  const [isCompact, setIsCompact] = useState(false);
   const [slideWidth, setSlideWidth] = useState(920);
   const sectionRef = useRef(null);
   const viewportRef = useRef(null);
+  const trackRef = useRef(null);
+  const progressFillRef = useRef(null);
+  const slideRefs = useRef([]);
+  const activeIndexRef = useRef(0);
+  const metricsRef = useRef({ slideWidth: 920, gap: 24 });
   const touchStartXRef = useRef(null);
 
   useEffect(() => {
-    const updateLayout = () => {
-      const compact = window.innerWidth <= 900 || window.innerHeight <= 620;
-      setIsCompact(compact);
+    let rafId = 0;
 
-      const viewportWidth = viewportRef.current?.clientWidth || window.innerWidth;
-      if (compact) {
-        setSlideWidth(Math.max(260, Math.floor(viewportWidth - 28)));
-      } else {
-        setSlideWidth(Math.min(920, Math.max(560, Math.floor(viewportWidth - 120))));
-      }
-    };
-
-    const updateActiveProject = () => {
-      if (window.innerWidth <= 900 || window.innerHeight <= 620) return;
+    const applyHorizontalScroll = () => {
+      rafId = 0;
       const section = sectionRef.current;
-      if (!section) return;
+      const track = trackRef.current;
+      if (!section || !track) return;
 
       const rect = section.getBoundingClientRect();
       const scrollable = Math.max(section.offsetHeight - window.innerHeight, 1);
       const progress = Math.min(Math.max(-rect.top / scrollable, 0), 1);
-      const nextProject = Math.min(
-        projects.length - 1,
-        Math.round(progress * (projects.length - 1)),
-      );
+      const maxIndex = Math.max(projects.length - 1, 0);
+      const continuousIndex = progress * maxIndex;
 
-      setActiveProject(nextProject);
+      const { slideWidth: currentWidth, gap } = metricsRef.current;
+      const stride = currentWidth + gap;
+      const translateX = -(continuousIndex * stride + currentWidth / 2);
+
+      track.style.transform = `translate3d(${translateX}px, 0, 0)`;
+
+      if (progressFillRef.current) {
+        const minFill = projects.length > 0 ? 1 / projects.length : 1;
+        const fillScale = minFill + progress * (1 - minFill);
+        progressFillRef.current.style.transform = `scaleX(${fillScale})`;
+      }
+
+      slideRefs.current.forEach((slideEl, idx) => {
+        if (!slideEl) return;
+        const offset = idx - continuousIndex;
+        slideEl.style.setProperty('--offset', offset.toFixed(4));
+        slideEl.style.setProperty('--abs-offset', Math.abs(offset).toFixed(4));
+      });
+
+      const roundedIndex = Math.min(maxIndex, Math.round(continuousIndex));
+      if (roundedIndex !== activeIndexRef.current) {
+        activeIndexRef.current = roundedIndex;
+        setActiveProject(roundedIndex);
+      }
+    };
+
+    const scheduleUpdate = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(applyHorizontalScroll);
+      }
+    };
+
+    const updateLayout = () => {
+      const viewportWidth = viewportRef.current?.clientWidth || window.innerWidth;
+      const isNarrow = window.innerWidth <= 768;
+      const gap = isNarrow ? 14 : 24;
+      const nextWidth = isNarrow
+        ? Math.max(260, Math.floor(viewportWidth - 28))
+        : Math.min(920, Math.max(520, Math.floor(viewportWidth - 140)));
+
+      metricsRef.current = { slideWidth: nextWidth, gap };
+      setSlideWidth(nextWidth);
+      scheduleUpdate();
     };
 
     updateLayout();
-    updateActiveProject();
+    applyHorizontalScroll();
 
-    window.addEventListener('scroll', updateActiveProject, { passive: true });
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
     window.addEventListener('resize', updateLayout);
-    window.addEventListener('resize', updateActiveProject);
 
     return () => {
-      window.removeEventListener('scroll', updateActiveProject);
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleUpdate);
       window.removeEventListener('resize', updateLayout);
-      window.removeEventListener('resize', updateActiveProject);
     };
   }, []);
 
   const scrollToProject = (index) => {
-    const targetIndex = (index + projects.length) % projects.length;
-    if (isCompact) {
-      setActiveProject(targetIndex);
-      return;
-    }
-
     const section = sectionRef.current;
     if (!section) return;
 
+    const targetIndex = (index + projects.length) % projects.length;
     const sectionTop = section.getBoundingClientRect().top + window.scrollY;
     const scrollable = Math.max(section.offsetHeight - window.innerHeight, 1);
-    const progress = projects.length === 1 ? 0 : targetIndex / (projects.length - 1);
+    const progress = projects.length <= 1 ? 0 : targetIndex / (projects.length - 1);
 
     window.scrollTo({
       top: sectionTop + scrollable * progress,
@@ -534,12 +563,15 @@ function Projects() {
     }
   };
 
+  const totalCount = String(projects.length).padStart(2, '0');
+  const scrollRunwayVh = 100 + Math.max(projects.length - 1, 1) * 95;
+
   return (
     <section
       id="projects"
-      className={`projects ${isCompact ? 'isCompact' : ''}`}
+      className="projects"
       ref={sectionRef}
-      style={{ minHeight: isCompact ? 'auto' : `${projects.length * 100}vh` }}
+      style={{ height: `${scrollRunwayVh}vh` }}
     >
       <div className="projectSticky">
         <div className="shell">
@@ -547,18 +579,28 @@ function Projects() {
             <p className="sectionKicker">Selected Work</p>
             <h2>精选项目</h2>
             <p>
-              先用大卡片建立作品集节奏。真实项目资料到位后，可以补充背景、问题、过程、
-              结果数据和完整详情页。
+              向下滚动鼠标即可横向切换浏览全部项目，浏览完最后一个项目后自动进入下一板块。
             </p>
           </div>
 
-          <div className="projectSlider" style={{ '--slide-width': `${slideWidth}px` }}>
+          <div
+            className="projectSlider"
+            style={{
+              '--slide-width': `${slideWidth}px`,
+              '--slide-gap': `${metricsRef.current.gap}px`,
+            }}
+          >
             <div className="projectSliderTop">
               <div>
-                <span>{projects[activeProject].index}</span>
+                <span>
+                  {projects[activeProject].index} / {totalCount}
+                </span>
                 <strong>{projects[activeProject].title}</strong>
               </div>
               <div className="projectControls" aria-label="项目滑动控制">
+                <span className="scrollHint" aria-hidden="true">
+                  上下滚动横向切换
+                </span>
                 <button type="button" onClick={() => scrollToProject(activeProject - 1)} aria-label="上一个项目">
                   Prev
                 </button>
@@ -575,12 +617,8 @@ function Projects() {
               onTouchStart={handleTouchStart}
               onTouchEnd={handleTouchEnd}
             >
-              <div
-                className="projectTrack"
-                style={{ transform: `translateX(-${activeProject * slideWidth + slideWidth / 2}px)` }}
-              >
+              <div className="projectTrack" ref={trackRef}>
                 {projects.map((project, index) => {
-                  const offset = index - activeProject;
                   const isActive = index === activeProject;
 
                   return (
@@ -588,6 +626,9 @@ function Projects() {
                       className={`projectSlide ${isActive ? 'isActive' : ''}`}
                       href={project.href}
                       key={project.id}
+                      ref={(el) => {
+                        slideRefs.current[index] = el;
+                      }}
                       onClick={(event) => {
                         if (!isActive) {
                           event.preventDefault();
@@ -595,8 +636,8 @@ function Projects() {
                         }
                       }}
                       style={{
-                        '--offset': offset,
-                        '--abs-offset': Math.abs(offset),
+                        '--offset': index,
+                        '--abs-offset': Math.abs(index),
                       }}
                       aria-label={`${project.title} 项目详情`}
                     >
@@ -613,18 +654,23 @@ function Projects() {
               </div>
             </div>
 
-            <div className="projectDots" aria-label="项目切换">
-              {projects.map((project, index) => (
-                <button
-                  type="button"
-                  className={index === activeProject ? 'isActive' : ''}
-                  key={project.id}
-                  onClick={() => scrollToProject(index)}
-                  aria-label={`查看 ${project.title}`}
-                >
-                  <span>{project.index}</span>
-                </button>
-              ))}
+            <div className="projectFooter">
+              <div className="projectProgressTrack" aria-hidden="true">
+                <div className="projectProgressFill" ref={progressFillRef} />
+              </div>
+              <div className="projectDots" aria-label="项目切换">
+                {projects.map((project, index) => (
+                  <button
+                    type="button"
+                    className={index === activeProject ? 'isActive' : ''}
+                    key={project.id}
+                    onClick={() => scrollToProject(index)}
+                    aria-label={`查看 ${project.title}`}
+                  >
+                    <span>{project.index}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

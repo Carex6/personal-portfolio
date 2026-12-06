@@ -11,6 +11,7 @@
   --blue: #6ca6ff;
   --purple: #9b79ff;
   --max: 1600px;
+  --kicker-gap: 16px;
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -407,10 +408,11 @@ a {
 
 .eyebrow,
 .sectionKicker {
-  margin: 0 0 22px;
+  margin: 0 0 var(--kicker-gap);
   color: var(--blue);
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.4;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
@@ -609,13 +611,21 @@ a {
   line-height: 1.08;
 }
 
-.aboutContent > p:not(.sectionKicker),
-.sectionHeader p:not(.sectionKicker) {
+.aboutContent > p:not(.sectionKicker) {
   max-width: 780px;
   margin: 28px 0 0;
   color: var(--muted-strong);
   font-size: 18px;
-  line-height: 1.8;
+  line-height: 1.85;
+}
+
+.sectionHeader p:not(.sectionKicker) {
+  max-width: 780px;
+  margin: 0;
+  padding-top: 6px;
+  color: var(--muted-strong);
+  font-size: 18px;
+  line-height: 1.85;
 }
 
 .contactList {
@@ -737,16 +747,13 @@ a {
   margin-bottom: 24px;
 }
 
-.projects .sectionHeader .sectionKicker {
-  margin-bottom: -34px;
-}
-
 .projects .sectionHeader h2 {
   font-size: clamp(32px, 3.6vw, 46px);
 }
 
 .projects .sectionHeader p:not(.sectionKicker) {
-  margin-top: 18px;
+  margin: 0;
+  padding-top: 4px;
   font-size: 16px;
   line-height: 1.65;
 }
@@ -754,19 +761,29 @@ a {
 .sectionHeader {
   display: grid;
   grid-template-columns: 0.76fr 0.72fr;
-  gap: 80px;
-  align-items: end;
+  row-gap: var(--kicker-gap);
+  column-gap: 64px;
+  align-items: start;
   margin-bottom: 58px;
 }
 
 .sectionHeader .sectionKicker {
   grid-column: 1 / -1;
-  margin-bottom: -48px;
+  margin-bottom: 0;
 }
 
 .sectionHeader.compact {
   display: block;
   margin-bottom: 44px;
+}
+
+.sectionHeader.compact .sectionKicker {
+  margin-bottom: var(--kicker-gap);
+}
+
+.sectionHeader.compact p:not(.sectionKicker) {
+  margin-top: 20px;
+  padding-top: 0;
 }
 
 .projectSlider {
@@ -2465,7 +2482,7 @@ a {
   }
 
   .sectionHeader {
-    gap: 40px;
+    column-gap: 40px;
   }
 
   .contactList,
@@ -2520,7 +2537,8 @@ a {
   }
 
   .projects .sectionHeader p:not(.sectionKicker) {
-    margin-top: 8px;
+    margin: 0;
+    padding-top: 4px;
     font-size: 14px;
   }
 
@@ -2579,13 +2597,26 @@ a {
 
   .sectionHeader {
     grid-template-columns: 1fr;
-    gap: 16px;
+    row-gap: var(--kicker-gap);
+    column-gap: 0;
     margin-bottom: 36px;
   }
 
-  .sectionHeader .sectionKicker,
-  .projects .sectionHeader .sectionKicker {
+  .sectionHeader .sectionKicker {
     margin-bottom: 0;
+  }
+
+  .sectionHeader p:not(.sectionKicker) {
+    margin: 0;
+    padding-top: 0;
+  }
+
+  .sectionHeader.compact .sectionKicker {
+    margin-bottom: var(--kicker-gap);
+  }
+
+  .sectionHeader.compact p:not(.sectionKicker) {
+    margin-top: 16px;
   }
 }
 
@@ -2630,6 +2661,10 @@ a {
 
 /* Mobile */
 @media (max-width: 768px) {
+  :root {
+    --kicker-gap: 12px;
+  }
+
   .shell {
     width: calc(100% - 32px);
   }
@@ -2646,7 +2681,6 @@ a {
 
   .eyebrow,
   .sectionKicker {
-    margin-bottom: 14px;
     font-size: 11px;
   }
 
@@ -2662,8 +2696,14 @@ a {
   }
 
   .aboutContent > p:not(.sectionKicker),
+  .sectionHeader.compact p:not(.sectionKicker) {
+    margin-top: 14px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
   .sectionHeader p:not(.sectionKicker) {
-    margin-top: 16px;
+    margin: 0;
     font-size: 15px;
     line-height: 1.7;
   }
@@ -2689,11 +2729,10 @@ a {
 
   .projects .sectionHeader {
     margin-bottom: 14px;
-    gap: 8px;
   }
 
   .projects .sectionHeader p:not(.sectionKicker) {
-    margin-top: 6px;
+    margin: 0;
     font-size: 13px;
     line-height: 1.5;
   }

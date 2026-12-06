@@ -47,11 +47,11 @@ export const statusBadge = {
 
 export const heroData = {
   eyebrow: {
-    zh: 'Design Engineer · AI-Driven Product Experience',
+    zh: '设计工程 · AI 驱动产品体验',
     en: 'Design Engineer · AI-Driven Product Experience',
   },
   title: {
-    zh: 'Designing & shipping calm, intelligent interfaces.',
+    zh: '打造克制、清晰、可落地的智能界面。',
     en: 'Designing & shipping calm, intelligent interfaces.',
   },
   lead: {
